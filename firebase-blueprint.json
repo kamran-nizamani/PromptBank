@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "Prompt": {
+      "title": "Prompt",
+      "description": "An AI prompt record",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Title of the prompt" },
+        "content": { "type": "string", "description": "The actual prompt text" },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags for filtering" },
+        "userId": { "type": "string", "description": "Owner of the prompt" },
+        "userName": { "type": "string", "description": "Display name of owner" },
+        "isPublic": { "type": "boolean", "description": "Visibility" },
+        "category": { "type": "string", "description": "Category of use" },
+        "collectionId": { "type": "string", "description": "Segment ID" },
+        "clonedFrom": { "type": "string", "description": "Original prompt ID" },
+        "likesCount": { "type": "integer" },
+        "aiScore": {
+          "type": "object",
+          "properties": {
+            "total": { "type": "integer" },
+            "clarity": { "type": "integer" },
+            "specificity": { "type": "integer" },
+            "structure": { "type": "integer" },
+            "feedback": { "type": "string" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "userId", "isPublic"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "A user's liked prompt",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "promptId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "promptId"]
+    },
+    "Collection": {
+      "title": "Collection",
+      "description": "A vault segment",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "userId": { "type": "string" },
+        "color": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "userId"]
+    }
+  },
+  "firestore": {
+    "prompts/{promptId}": {
+      "schema": "Prompt",
+      "description": "Collection of AI prompts"
+    },
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "favorites/{favoriteId}": {
+      "schema": "Favorite",
+      "description": "User liked prompts"
+    },
+    "collections/{collectionId}": {
+      "schema": "Collection",
+      "description": "User vault segments"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Prompt Bank AI",
+  "description": "A full-stack Prompt Bank for managing, sharing, and generating AI prompts using Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
