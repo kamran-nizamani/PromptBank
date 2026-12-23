@@ -4,7 +4,17 @@ PromptBank is a React and TypeScript prompt library. Vite bundles the browser ap
 
 ## Development
 
-Use Node 22 or 24. Run `npm ci`, then `npm run dev`. The development server listens on port 3000. Check `GET /api/health` before testing data operations. Configure `MONGODB_URI` privately for MongoDB and review Firebase client configuration before using sign-in. Keep service credentials out of browser builds.
+Use Node 22 or 24. Run `npm ci`, then `npm run dev`. The development server listens on port 3000. Check the health endpoint before testing data operations:
+
+```sh
+curl http://localhost:3000/api/health
+```
+
+The response includes `status` and `db`. A successful HTTP response with `db: "disconnected"` means the server is up but MongoDB is not connected; it does not establish that prompts, collections or favorites can be saved. Configure `MONGODB_URI` in your untracked `.env` file and review `firebase-applet-config.json` before using sign-in. Use isolated test data during development.
+
+### AI configuration
+
+The current Gemini integration runs in the browser. Do not supply a production or unrestricted API key to a Vite build. Treat browser-delivered configuration as visible to clients; keep AI credentials on a server-side endpoint before enabling AI features in a public production deployment. Leave `GEMINI_API_KEY` unset for builds that do not need AI requests.
 
 ## Verification and deployment
 
