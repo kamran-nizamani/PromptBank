@@ -3,6 +3,7 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
+import { requireDatabase } from "./server/database-guard";
 
 dotenv.config();
 
@@ -29,6 +30,11 @@ async function startServer() {
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
   });
+
+  app.use(
+    ["/api/prompts", "/api/collections", "/api/favorites"],
+    requireDatabase(() => mongoose.connection.readyState === 1),
+  );
 
   // Prompt Routes (MongoDB)
   const { PromptModel } = await import("./models/Prompt");

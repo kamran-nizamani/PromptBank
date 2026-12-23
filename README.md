@@ -10,7 +10,7 @@ Use Node 22 or 24. Run `npm ci`, then `npm run dev`. The development server list
 curl http://localhost:3000/api/health
 ```
 
-The response includes `status` and `db`. A successful HTTP response with `db: "disconnected"` means the server is up but MongoDB is not connected; it does not establish that prompts, collections or favorites can be saved. Configure `MONGODB_URI` in your untracked `.env` file and review `firebase-applet-config.json` before using sign-in. Use isolated test data during development.
+The response includes `status` and `db`. A successful HTTP response with `db: "disconnected"` means the server is up but MongoDB is not connected; it does not establish that prompts, collections or favorites can be saved. While disconnected, database-backed API requests return HTTP 503 instead of waiting for MongoDB. Configure `MONGODB_URI` in your untracked `.env` file and review `firebase-applet-config.json` before using sign-in. Use isolated test data during development.
 
 ### AI configuration
 
@@ -18,6 +18,6 @@ The current Gemini integration runs in the browser. Do not supply a production o
 
 ## Verification and deployment
 
-Run `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npx tsx server.ts` with the dependencies installed.
+Run `npm test` to verify the database readiness guard, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npx tsx server.ts` with the dependencies installed.
 
 CI verifies bundling. Authentication, database persistence and AI requests need separate integration tests with isolated data.
