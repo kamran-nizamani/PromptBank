@@ -33,6 +33,10 @@ queries documents using only the verified UID. Existing rows must use UIDs
 from that same Firebase project. The backend keeps AI credentials separate
 from this authentication flow.
 
+The server pins Firebase Admin and its two compatible Realtime Database
+transitives within the declared dependency ranges to retain Node 22 and 24 support.
+Recheck these pins when updating Firebase Admin.
+
 For a real deployment configure Firebase Admin Application Default Credentials
 on the server (see [Firebase Admin setup](https://firebase.google.com/docs/admin/setup)).
 Keep service-account files and credentials out of Git and the browser bundle.
