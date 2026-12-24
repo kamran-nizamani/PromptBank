@@ -27,12 +27,15 @@ jobs:
         npm ci
         npm test
         npm run lint
-        npm run build
+        GEMINI_API_KEY=PROMPTBANK_SYNTHETIC_TEST_SENTINEL_NOT_A_REAL_KEY npm run build
+        if grep -qR PROMPTBANK_SYNTHETIC_TEST_SENTINEL_NOT_A_REAL_KEY dist; then exit 1; fi
 
     - name: Smoke test production entry point
       env:
         NODE_ENV: production
         MONGODB_URI: ""
+        PROMPTBANK_ENABLE_AI: "false"
+        GEMINI_API_KEY: ""
       run: |
         npm start &
         pid=$!
@@ -54,6 +57,8 @@ jobs:
         assert.equal((await post("{")).status, 400);
         assert.equal((await post(JSON.stringify({ title: "x".repeat(110 * 1024) }))).status, 413);
         assert.equal((await fetch("http://127.0.0.1:3000/api/health")).status, 200);
+        const ai = await fetch("http://127.0.0.1:3000/api/ai/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: valid });
+        assert.equal(ai.status, 401);
         const homepage = await fetch("http://127.0.0.1:3000/");
         assert.equal(homepage.status, 200);
         assert.match(await homepage.text(), /<div id="root">/);

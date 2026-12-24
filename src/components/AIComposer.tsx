@@ -26,8 +26,7 @@ export default function AIComposer({ onApply, onBack }: AIComposerProps) {
         toast.success('Prompt architected successfully');
       }
     } catch (err) {
-      console.error(err);
-      toast.error('Failed to generate prompt. Check API key configuration.');
+      toast.error(err instanceof Error ? err.message : 'Failed to generate prompt.');
     } finally {
       setIsLoading(false);
     }

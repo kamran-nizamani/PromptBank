@@ -1,15 +1,5 @@
 import { Prompt, Collection } from '../types';
-import { auth } from '../lib/firebase';
-
-async function authenticatedFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Sign in to access your prompt bank');
-  const token = await user.getIdToken();
-  if (auth.currentUser?.uid !== user.uid) throw new Error('Account changed; retry the request');
-  const headers = new Headers(options.headers);
-  headers.set('Authorization', `Bearer ${token}`);
-  return fetch(path, { ...options, headers });
-}
+import { authenticatedFetch } from './authenticatedFetch';
 
 export const dbService = {
   async getPrompts(userId: string): Promise<Prompt[]> {

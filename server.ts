@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import dotenv from "dotenv";
 import { requireDatabase } from "./server/database-guard.ts";
 import { createDataRouter } from "./server/data-routes.ts";
+import { createAiRouter, createGeminiProvider } from "./server/ai-routes.ts";
 import { readFileSync } from "node:fs";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -48,7 +49,11 @@ async function startServer() {
     throw new Error("Firebase Auth emulator must not be enabled in production.");
   }
   const firebaseApp = getApps().find(app => app.name === "promptbank-auth") ?? initializeApp({ projectId }, "promptbank-auth");
-  app.use("/api", createDataRouter(token => getAuth(firebaseApp).verifyIdToken(token)));
+  const verify = (token: string) => getAuth(firebaseApp).verifyIdToken(token);
+  app.use("/api/ai", createAiRouter(verify, createGeminiProvider(
+    process.env.GEMINI_API_KEY, process.env.PROMPTBANK_ENABLE_AI === "true",
+  )));
+  app.use("/api", createDataRouter(verify));
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
