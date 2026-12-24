@@ -18,6 +18,30 @@ The current Gemini integration runs in the browser. Do not supply a production o
 
 ## Verification and deployment
 
-Run `npm test` to verify the database readiness guard, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npm start` with the dependencies installed. The start command uses native Node TypeScript support.
+Run `npm test` to verify the database readiness guard and authenticated API ownership checks, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npm start` with the dependencies installed. The start command uses native Node TypeScript support.
 
-CI verifies bundling, the database guard, and the production start command without a database. Authentication, database persistence and AI requests need separate integration tests with isolated data.
+CI verifies bundling, the database guard, and the production start command without a database. Mocked-token and model-boundary tests verify API authorization; live Firebase authentication, MongoDB persistence and AI requests still need separate integration tests with isolated data.
+
+
+## Backend authentication
+
+The Express MongoDB routes for prompts, collections and favorites require a
+Firebase ID token in an `Authorization: Bearer <token>` header. The browser
+obtains it from its current Firebase session. The backend verifies it using
+Firebase Admin against the project ID in `firebase-applet-config.json`, and
+queries documents using only the verified UID. Existing rows must use UIDs
+from that same Firebase project. The backend keeps AI credentials separate
+from this authentication flow.
+
+For a real deployment configure Firebase Admin Application Default Credentials
+on the server (see [Firebase Admin setup](https://firebase.google.com/docs/admin/setup)).
+Keep service-account files and credentials out of Git and the browser bundle.
+Use HTTPS. Token signature, audience and expiry are verified; this does not
+perform a separate per-request revocation check. The production server rejects
+Auth emulator configuration. Do not expose the old unauthenticated backend
+with a connected MongoDB. Review and verify with two isolated accounts before
+deploying.
+
+The existing Firestore public prompt catalog is a separate data store; this
+change does not migrate or synchronize Firestore and MongoDB records, or assert
+that hosted Firestore rules are correct.

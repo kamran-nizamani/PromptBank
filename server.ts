@@ -4,6 +4,10 @@ import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import { requireDatabase } from "./server/database-guard.ts";
+import { createDataRouter } from "./server/data-routes.ts";
+import { readFileSync } from "node:fs";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 
 dotenv.config();
 
@@ -36,106 +40,15 @@ async function startServer() {
     requireDatabase(() => mongoose.connection.readyState === 1),
   );
 
-  // Prompt Routes (MongoDB)
-  const { PromptModel } = await import("./models/Prompt.ts");
-  const { CollectionModel } = await import("./models/Collection.ts");
-  const { FavoriteModel } = await import("./models/Favorite.ts");
-
-  app.get("/api/prompts", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const prompts = await PromptModel.find({ userId }).sort({ createdAt: -1 });
-      res.json(prompts);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.post("/api/prompts", async (req, res) => {
-    try {
-      const prompt = new PromptModel(req.body);
-      await prompt.save();
-      res.json(prompt);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.put("/api/prompts/:id", async (req, res) => {
-    try {
-      const { id } = req.params;
-      const prompt = await PromptModel.findByIdAndUpdate(id, { ...req.body, updatedAt: new Date() }, { new: true });
-      res.json(prompt);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.delete("/api/prompts/:id", async (req, res) => {
-    try {
-      await PromptModel.findByIdAndDelete(req.params.id);
-      // Also delete favorites associated with this prompt
-      await FavoriteModel.deleteMany({ promptId: req.params.id });
-      res.json({ success: true });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Collection Routes
-  app.get("/api/collections", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const collections = await CollectionModel.find({ userId }).sort({ createdAt: -1 });
-      res.json(collections);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.post("/api/collections", async (req, res) => {
-    try {
-      const collection = new CollectionModel(req.body);
-      await collection.save();
-      res.json(collection);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Favorite Routes
-  app.get("/api/favorites", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const favorites = await FavoriteModel.find({ userId }).populate('promptId');
-      // Filter out favorites where prompt might have been deleted (if any orphans left)
-      const validFavorites = favorites.filter(f => f.promptId);
-      const prompts = validFavorites.map(f => f.promptId);
-      res.json(prompts);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.post("/api/favorites/toggle", async (req, res) => {
-    try {
-      const { userId, promptId } = req.body;
-      const existing = await FavoriteModel.findOne({ userId, promptId });
-      if (existing) {
-        await FavoriteModel.deleteOne({ userId, promptId });
-        res.json({ favorited: false });
-      } else {
-        const favorite = new FavoriteModel({ userId, promptId });
-        await favorite.save();
-        res.json({ favorited: true });
-      }
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  // Use the same Firebase project as the browser client; never trust request userId.
+  const firebaseConfig = JSON.parse(readFileSync(new URL("./firebase-applet-config.json", import.meta.url), "utf8"));
+  const projectId = firebaseConfig.projectId;
+  if (typeof projectId !== "string" || !projectId) throw new Error("Firebase project ID missing.");
+  if (process.env.NODE_ENV === "production" && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    throw new Error("Firebase Auth emulator must not be enabled in production.");
+  }
+  const firebaseApp = getApps().find(app => app.name === "promptbank-auth") ?? initializeApp({ projectId }, "promptbank-auth");
+  app.use("/api", createDataRouter(token => getAuth(firebaseApp).verifyIdToken(token)));
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
