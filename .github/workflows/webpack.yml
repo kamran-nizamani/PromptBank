@@ -41,8 +41,19 @@ jobs:
         node --input-type=module <<'JS'
         import assert from "node:assert/strict";
         import { readFileSync } from "node:fs";
+        import { gzipSync } from "node:zlib";
         assert.deepEqual(JSON.parse(readFileSync("/tmp/promptbank-health.json", "utf8")), { status: "ok", db: "disconnected" });
         assert.equal((await fetch("http://127.0.0.1:3000/api/prompts")).status, 503);
+        const post = (body, headers = {}) => fetch("http://127.0.0.1:3000/api/prompts", {
+          method: "POST", body, headers: { "Content-Type": "application/json", ...headers },
+        });
+        // Exercise ordinary JSON parsing at the actual production entry point.
+        const valid = JSON.stringify({ title: "synthetic smoke test" });
+        assert.equal((await post(valid)).status, 503);
+        assert.equal((await post(gzipSync(valid), { "Content-Encoding": "gzip" })).status, 503);
+        assert.equal((await post("{")).status, 400);
+        assert.equal((await post(JSON.stringify({ title: "x".repeat(110 * 1024) }))).status, 413);
+        assert.equal((await fetch("http://127.0.0.1:3000/api/health")).status, 200);
         const homepage = await fetch("http://127.0.0.1:3000/");
         assert.equal(homepage.status, 200);
         assert.match(await homepage.text(), /<div id="root">/);
