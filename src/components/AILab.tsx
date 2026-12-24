@@ -26,7 +26,7 @@ export default function AILab({ initialContent, onApply }: AILabProps) {
         toast.success('Prompt Analysis complete');
       }
     } catch (err) {
-      toast.error('Analysis failed');
+      toast.error(err instanceof Error ? err.message : 'Analysis failed');
     } finally {
       setIsAnalyzing(false);
     }
@@ -46,7 +46,7 @@ export default function AILab({ initialContent, onApply }: AILabProps) {
       const result = await analyzePrompt(refined);
       if (result) setAnalysis(result);
     } catch (err) {
-      toast.error('Refinement failed');
+      toast.error(err instanceof Error ? err.message : 'Refinement failed');
     } finally {
       setIsRefining(false);
     }
