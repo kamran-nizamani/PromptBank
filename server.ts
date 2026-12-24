@@ -3,7 +3,7 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
-import { requireDatabase } from "./server/database-guard";
+import { requireDatabase } from "./server/database-guard.ts";
 
 dotenv.config();
 
@@ -37,9 +37,9 @@ async function startServer() {
   );
 
   // Prompt Routes (MongoDB)
-  const { PromptModel } = await import("./models/Prompt");
-  const { CollectionModel } = await import("./models/Collection");
-  const { FavoriteModel } = await import("./models/Favorite");
+  const { PromptModel } = await import("./models/Prompt.ts");
+  const { CollectionModel } = await import("./models/Collection.ts");
+  const { FavoriteModel } = await import("./models/Favorite.ts");
 
   app.get("/api/prompts", async (req, res) => {
     try {

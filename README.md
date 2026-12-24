@@ -4,7 +4,7 @@ PromptBank is a React and TypeScript prompt library. Vite bundles the browser ap
 
 ## Development
 
-Use Node 22 or 24. Run `npm ci`, then `npm run dev`. The development server listens on port 3000. Check the health endpoint before testing data operations:
+Use Node 22.18+ (22.x) or Node 24. Run `npm ci`, then `npm run dev`. The development server listens on port 3000. Check the health endpoint before testing data operations:
 
 ```sh
 curl http://localhost:3000/api/health
@@ -18,6 +18,6 @@ The current Gemini integration runs in the browser. Do not supply a production o
 
 ## Verification and deployment
 
-Run `npm test` to verify the database readiness guard, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npx tsx server.ts` with the dependencies installed.
+Run `npm test` to verify the database readiness guard, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npm start` with the dependencies installed. The start command uses native Node TypeScript support.
 
-CI verifies bundling. Authentication, database persistence and AI requests need separate integration tests with isolated data.
+CI verifies bundling, the database guard, and the production start command without a database. Authentication, database persistence and AI requests need separate integration tests with isolated data.
