@@ -20,7 +20,7 @@ Gemini operations run through the Express server and require a verified Firebase
 
 Run `npm test` to verify the database readiness guard and authenticated API ownership checks, `npm run lint` for TypeScript checks and `npm run build` for the production bundle. Use `npm run preview` for a static preview of `dist`. A static host alone cannot serve Express routes. For an integrated deployment set NODE_ENV to production and run `npm start` with the dependencies installed. The start command uses native Node TypeScript support.
 
-CI verifies bundling without the synthetic Gemini key, the database guard, AI route authorization and limits using a mocked provider, and the production start command without a database. Mocked-token and model-boundary tests verify API authorization; live Firebase authentication, MongoDB persistence and AI requests still need separate integration tests with isolated data.
+CI verifies bundling without the synthetic Gemini key, the database guard, AI route authorization and limits using a mocked provider, and the production start command without a database. Mocked-token and model-boundary tests verify API authorization. An additional entrypoint regression starts the actual production server on port 3000 with a simulated connected MongoDB model boundary and the unchanged Firebase Admin verifier; it checks all eight vault routes reject missing and malformed tokens before any model call. Stop other development servers before running the suite. This regression does not connect to MongoDB or obtain real signed tokens; live Firebase authentication, MongoDB persistence and AI requests still need separate integration tests with isolated data.
 
 
 ## Backend authentication
