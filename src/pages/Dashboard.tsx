@@ -474,7 +474,7 @@ export default function Dashboard() {
                   <div>
                     <label className="mb-2 block text-[10px] font-black tracking-widest text-gray-500 uppercase">Privacy</label>
                     <button type="button" onClick={() => setIsPublic(!isPublic)} className={cn("w-full rounded-md py-3 text-xs font-bold transition-all border", isPublic ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-[#1E1E1E] border-[#2A2A2A] text-gray-500")}>
-                      {isPublic ? 'Public Access' : 'Private Vault'}
+                      {isPublic ? 'Public Access' : 'Encrypted Private'}
                     </button>
                   </div>
                 </div>

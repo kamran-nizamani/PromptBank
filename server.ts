@@ -3,10 +3,7 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
-import { initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import firebaseConfig from "./firebase-applet-config.json" with { type: "json" };
-import { createVaultRouter } from "./server/vault-routes.ts";
+import { requireDatabase } from "./server/database-guard.ts";
 
 dotenv.config();
 
@@ -34,13 +31,111 @@ async function startServer() {
     res.json({ status: "ok", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
   });
 
-  // Verify client Firebase ID tokens against the same configured project.
-  // Never allow the Admin SDK's unsigned emulator tokens at this boundary.
-  const admin = initializeApp({ projectId: firebaseConfig.projectId });
-  app.use("/api", createVaultRouter(async (token) => {
-    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Emulator tokens are not accepted.");
-    return getAuth(admin).verifyIdToken(token);
-  }, () => mongoose.connection.readyState === 1));
+  app.use(
+    ["/api/prompts", "/api/collections", "/api/favorites"],
+    requireDatabase(() => mongoose.connection.readyState === 1),
+  );
+
+  // Prompt Routes (MongoDB)
+  const { PromptModel } = await import("./models/Prompt.ts");
+  const { CollectionModel } = await import("./models/Collection.ts");
+  const { FavoriteModel } = await import("./models/Favorite.ts");
+
+  app.get("/api/prompts", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) return res.status(400).json({ error: "userId required" });
+      const prompts = await PromptModel.find({ userId }).sort({ createdAt: -1 });
+      res.json(prompts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/prompts", async (req, res) => {
+    try {
+      const prompt = new PromptModel(req.body);
+      await prompt.save();
+      res.json(prompt);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/prompts/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const prompt = await PromptModel.findByIdAndUpdate(id, { ...req.body, updatedAt: new Date() }, { new: true });
+      res.json(prompt);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/prompts/:id", async (req, res) => {
+    try {
+      await PromptModel.findByIdAndDelete(req.params.id);
+      // Also delete favorites associated with this prompt
+      await FavoriteModel.deleteMany({ promptId: req.params.id });
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Collection Routes
+  app.get("/api/collections", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) return res.status(400).json({ error: "userId required" });
+      const collections = await CollectionModel.find({ userId }).sort({ createdAt: -1 });
+      res.json(collections);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/collections", async (req, res) => {
+    try {
+      const collection = new CollectionModel(req.body);
+      await collection.save();
+      res.json(collection);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Favorite Routes
+  app.get("/api/favorites", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) return res.status(400).json({ error: "userId required" });
+      const favorites = await FavoriteModel.find({ userId }).populate('promptId');
+      // Filter out favorites where prompt might have been deleted (if any orphans left)
+      const validFavorites = favorites.filter(f => f.promptId);
+      const prompts = validFavorites.map(f => f.promptId);
+      res.json(prompts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/favorites/toggle", async (req, res) => {
+    try {
+      const { userId, promptId } = req.body;
+      const existing = await FavoriteModel.findOne({ userId, promptId });
+      if (existing) {
+        await FavoriteModel.deleteOne({ userId, promptId });
+        res.json({ favorited: false });
+      } else {
+        const favorite = new FavoriteModel({ userId, promptId });
+        await favorite.save();
+        res.json({ favorited: true });
+      }
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
