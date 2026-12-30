@@ -29,6 +29,12 @@ async function startServer() {
     }
   }
 
+  // API responses may contain private prompt data or live authentication state.
+  // Apply before JSON parsing and database/auth middleware, including failures.
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use(express.json());
 
   // API routes
@@ -54,6 +60,24 @@ async function startServer() {
     process.env.GEMINI_API_KEY, process.env.PROMPTBANK_ENABLE_AI === "true",
   )));
   app.use("/api", createDataRouter(verify));
+
+  // Do not let an unrecognized API request fall through to the SPA document.
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Unknown API route." });
+  });
+
+  // Express's default error page can return HTML or development stack traces.
+  // Keep the API contract JSON without echoing request text or exception details.
+  const apiError: express.ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
+      ? error.status : 500;
+    const message = status === 413 ? "API request too large." :
+      status === 415 ? "Unsupported API request encoding." :
+      status === 500 ? "API request failed." : "Invalid API request.";
+    res.status(status).json({ error: message });
+  };
+  app.use("/api", apiError);
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
