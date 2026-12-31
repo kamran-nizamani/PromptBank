@@ -4,6 +4,11 @@ import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import { requireDatabase } from "./server/database-guard.ts";
+import { createDataRouter } from "./server/data-routes.ts";
+import { createAiRouter, createGeminiProvider } from "./server/ai-routes.ts";
+import { readFileSync } from "node:fs";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 
 dotenv.config();
 
@@ -24,6 +29,12 @@ async function startServer() {
     }
   }
 
+  // API responses may contain private prompt data or live authentication state.
+  // Apply before JSON parsing and database/auth middleware, including failures.
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use(express.json());
 
   // API routes
@@ -36,106 +47,37 @@ async function startServer() {
     requireDatabase(() => mongoose.connection.readyState === 1),
   );
 
-  // Prompt Routes (MongoDB)
-  const { PromptModel } = await import("./models/Prompt.ts");
-  const { CollectionModel } = await import("./models/Collection.ts");
-  const { FavoriteModel } = await import("./models/Favorite.ts");
+  // Use the same Firebase project as the browser client; never trust request userId.
+  const firebaseConfig = JSON.parse(readFileSync(new URL("./firebase-applet-config.json", import.meta.url), "utf8"));
+  const projectId = firebaseConfig.projectId;
+  if (typeof projectId !== "string" || !projectId) throw new Error("Firebase project ID missing.");
+  if (process.env.NODE_ENV === "production" && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    throw new Error("Firebase Auth emulator must not be enabled in production.");
+  }
+  const firebaseApp = getApps().find(app => app.name === "promptbank-auth") ?? initializeApp({ projectId }, "promptbank-auth");
+  const verify = (token: string) => getAuth(firebaseApp).verifyIdToken(token);
+  app.use("/api/ai", createAiRouter(verify, createGeminiProvider(
+    process.env.GEMINI_API_KEY, process.env.PROMPTBANK_ENABLE_AI === "true",
+  )));
+  app.use("/api", createDataRouter(verify));
 
-  app.get("/api/prompts", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const prompts = await PromptModel.find({ userId }).sort({ createdAt: -1 });
-      res.json(prompts);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
+  // Do not let an unrecognized API request fall through to the SPA document.
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Unknown API route." });
   });
 
-  app.post("/api/prompts", async (req, res) => {
-    try {
-      const prompt = new PromptModel(req.body);
-      await prompt.save();
-      res.json(prompt);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.put("/api/prompts/:id", async (req, res) => {
-    try {
-      const { id } = req.params;
-      const prompt = await PromptModel.findByIdAndUpdate(id, { ...req.body, updatedAt: new Date() }, { new: true });
-      res.json(prompt);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.delete("/api/prompts/:id", async (req, res) => {
-    try {
-      await PromptModel.findByIdAndDelete(req.params.id);
-      // Also delete favorites associated with this prompt
-      await FavoriteModel.deleteMany({ promptId: req.params.id });
-      res.json({ success: true });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Collection Routes
-  app.get("/api/collections", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const collections = await CollectionModel.find({ userId }).sort({ createdAt: -1 });
-      res.json(collections);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.post("/api/collections", async (req, res) => {
-    try {
-      const collection = new CollectionModel(req.body);
-      await collection.save();
-      res.json(collection);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Favorite Routes
-  app.get("/api/favorites", async (req, res) => {
-    try {
-      const userId = req.query.userId as string;
-      if (!userId) return res.status(400).json({ error: "userId required" });
-      const favorites = await FavoriteModel.find({ userId }).populate('promptId');
-      // Filter out favorites where prompt might have been deleted (if any orphans left)
-      const validFavorites = favorites.filter(f => f.promptId);
-      const prompts = validFavorites.map(f => f.promptId);
-      res.json(prompts);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.post("/api/favorites/toggle", async (req, res) => {
-    try {
-      const { userId, promptId } = req.body;
-      const existing = await FavoriteModel.findOne({ userId, promptId });
-      if (existing) {
-        await FavoriteModel.deleteOne({ userId, promptId });
-        res.json({ favorited: false });
-      } else {
-        const favorite = new FavoriteModel({ userId, promptId });
-        await favorite.save();
-        res.json({ favorited: true });
-      }
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  // Express's default error page can return HTML or development stack traces.
+  // Keep the API contract JSON without echoing request text or exception details.
+  const apiError: express.ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
+      ? error.status : 500;
+    const message = status === 413 ? "API request too large." :
+      status === 415 ? "Unsupported API request encoding." :
+      status === 500 ? "API request failed." : "Invalid API request.";
+    res.status(status).json({ error: message });
+  };
+  app.use("/api", apiError);
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
