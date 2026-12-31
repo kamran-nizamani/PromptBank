@@ -12,7 +12,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from './lib/firebase';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionVersion } = useAuth();
   
   if (loading) {
     return (
@@ -23,7 +23,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
   
   if (!user) return <Navigate to="/auth" />;
-  return <>{children}</>;
+  return <React.Fragment key={sessionVersion}>{children}</React.Fragment>;
 }
 
 export default function App() {
