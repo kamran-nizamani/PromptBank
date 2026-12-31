@@ -51,3 +51,14 @@ deploying.
 The existing Firestore public prompt catalog is a separate data store; this
 change does not migrate or synchronize Firestore and MongoDB records, or assert
 that hosted Firestore rules are correct.
+
+The authenticated client checks the same Firebase user object before dispatch,
+after response headers, and after reading the JSON body. A delayed vault or AI
+response is discarded if the active session changes while the request is in
+flight, including a replacement user object with the same UID. Offline tests
+use synthetic user objects and real streamed Response bodies with controlled
+fetch timing. This is a client response boundary, not a guarantee that an
+already-dispatched mutation was cancelled or rolled back. Check the active
+account and current server state before repeating a write. Already-rendered UI
+state, live Firebase session behavior and isolated two-account integration
+still require separate verification before production.
