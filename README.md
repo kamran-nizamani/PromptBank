@@ -59,6 +59,17 @@ flight, including a replacement user object with the same UID. Offline tests
 use synthetic user objects and real streamed Response bodies with controlled
 fetch timing. This is a client response boundary, not a guarantee that an
 already-dispatched mutation was cancelled or rolled back. Check the active
-account and current server state before repeating a write. Already-rendered UI
-state, live Firebase session behavior and isolated two-account integration
-still require separate verification before production.
+account and current server state before repeating a write. The auth observer publishes session changes before optional profile reads,
+ignores obsolete profile continuations, and resets the protected dashboard on
+a distinct session (including same-UID replacement). Offline observer tests
+and an isolated Chromium regression using the actual React UI verify this
+boundary. The browser fixture replaces Firebase SDK modules and intercepts
+all vault responses; it is not a live Firebase/MongoDB integration or a
+guarantee that an already-dispatched profile write was cancelled.
+
+To rerun the optional local browser regression, make Playwright and its
+Chromium browser available in your development environment and run
+`node tests/auth-session-browser.mjs` (set `PROMPTBANK_CHROME` to an existing
+Chromium binary if needed). CI runs the offline Node observer tests; live
+Firebase session behavior and isolated two-account integration remain required
+before production.
