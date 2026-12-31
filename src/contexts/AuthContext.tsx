@@ -11,10 +11,12 @@ import {
 } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { watchAuthSession } from './authSession';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  sessionVersion: number;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (email: string, pass: string, name: string) => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
@@ -24,32 +26,30 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [{ user, loading, sessionVersion }, setSession] = useState<{
+    user: User | null; loading: boolean; sessionVersion: number;
+  }>({ user: null, loading: true, sessionVersion: 0 });
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        // Ensure user profile exists in Firestore (fallback for social)
-        const userDoc = await getDoc(doc(db, 'users', user.uid));
-        if (!userDoc.exists()) {
-          await setDoc(doc(db, 'users', user.uid), {
-            uid: user.uid,
-            displayName: user.displayName || 'Anonymous',
-            email: user.email,
-            photoURL: user.photoURL,
-            createdAt: new Date().toISOString()
-          });
-        }
-        setUser(user);
-      } else {
-        setUser(null);
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
+  useEffect(() => watchAuthSession<User>({
+    subscribe: listener => onAuthStateChanged(auth, listener),
+    current: () => auth.currentUser,
+    publish: next => setSession(previous => ({
+      user: next,
+      loading: false,
+      // Distinct session objects, even for the same UID, must not reuse
+      // a private dashboard's rendered data or unsaved form state.
+      sessionVersion: previous.sessionVersion + Number(previous.user !== next),
+    })),
+    profileExists: async current => (await getDoc(doc(db, 'users', current.uid))).exists(),
+    createProfile: async current => setDoc(doc(db, 'users', current.uid), {
+      uid: current.uid,
+      displayName: current.displayName || 'Anonymous',
+      email: current.email,
+      photoURL: current.photoURL,
+      createdAt: new Date().toISOString(),
+    }),
+    onProfileError: () => console.warn('Could not initialize the account profile.'),
+  }), []);
 
   const signInWithGoogle = async () => {
     const provider = new GoogleAuthProvider();
@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{ 
       user, 
       loading, 
+      sessionVersion,
       signInWithGoogle, 
       signUpWithEmail, 
       signInWithEmail, 
